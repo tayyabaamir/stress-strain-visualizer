@@ -1,11 +1,12 @@
 import { useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowRight, FileCheck } from 'lucide-react';
+import { ArrowRight, FileCheck, Upload, Edit3 } from 'lucide-react';
 import { UploadResponse, ColumnMapping } from '../types';
-import { uploadFile } from '../services/api';
+import { uploadFile, uploadManualData } from '../services/api';
 import FileUploader from '../components/FileUploader';
 import ColumnMapper from '../components/ColumnMapper';
 import DataTablePreview from '../components/DataTablePreview';
+import ManualDataInput from '../components/ManualDataInput';
 
 interface UploadPageProps {
     uploadData: UploadResponse | null;
@@ -13,11 +14,14 @@ interface UploadPageProps {
     onComplete: (data: UploadResponse, mapping: ColumnMapping) => void;
 }
 
+type InputMode = 'file' | 'manual';
+
 export default function UploadPage({
     uploadData,
     columnMapping: initialMapping,
     onComplete,
 }: UploadPageProps) {
+    const [inputMode, setInputMode] = useState<InputMode>('file');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [data, setData] = useState<UploadResponse | null>(uploadData);
@@ -54,6 +58,32 @@ export default function UploadPage({
         }
     }, []);
 
+    const handleManualDataSubmit = useCallback(async (strain: number[], stress: number[]) => {
+        setIsLoading(true);
+        setError(null);
+
+        try {
+            const response = await uploadManualData(strain, stress, 'experimental_data');
+            setData(response);
+
+            // Auto-set mapping for manual data
+            setMapping({
+                strain_column: 'strain',
+                stress_column: 'stress',
+                strain_unit: 'mm/mm',
+                stress_unit: 'MPa',
+            });
+
+            toast.success(`Loaded ${strain.length} experimental data points`);
+        } catch (err) {
+            const errorMessage = err instanceof Error ? err.message : 'Data processing failed';
+            setError(errorMessage);
+            toast.error(errorMessage);
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
     const handleMappingChange = useCallback((newMapping: ColumnMapping) => {
         setMapping(newMapping);
     }, []);
@@ -74,6 +104,12 @@ export default function UploadPage({
         onComplete(data, mapping);
     }, [data, mapping, onComplete]);
 
+    const handleReset = useCallback(() => {
+        setData(null);
+        setMapping(null);
+        setError(null);
+    }, []);
+
     const isValid =
         data &&
         mapping?.strain_column &&
@@ -84,25 +120,62 @@ export default function UploadPage({
         <div className="space-y-6">
             {/* Header */}
             <div className="glass-card p-6">
-                <h2 className="text-2xl font-bold text-white mb-2">Upload Your Data</h2>
+                <h2 className="text-2xl font-bold text-white mb-2">Input Experimental Data</h2>
                 <p className="text-slate-400">
-                    Start by uploading a CSV or Excel file containing your stress-strain
-                    experimental data.
+                    Provide your stress-strain experimental data by uploading a file or entering values manually.
                 </p>
             </div>
 
-            {/* Upload section */}
-            {!data ? (
+            {/* Input mode selection - only show when no data is loaded */}
+            {!data && (
                 <div className="glass-card p-6">
-                    <FileUploader
-                        onFileSelect={handleFileSelect}
-                        isLoading={isLoading}
-                        error={error}
-                    />
+                    {/* Input Mode Tabs */}
+                    <div className="flex border-b border-slate-700 mb-6">
+                        <button
+                            onClick={() => setInputMode('file')}
+                            className={`flex items-center gap-2 px-4 py-3 font-medium transition-all ${inputMode === 'file'
+                                ? 'text-primary-400 border-b-2 border-primary-400'
+                                : 'text-slate-400 hover:text-slate-300'
+                                }`}
+                        >
+                            <Upload className="w-4 h-4" />
+                            Upload CSV/Excel File
+                        </button>
+                        <button
+                            onClick={() => setInputMode('manual')}
+                            className={`flex items-center gap-2 px-4 py-3 font-medium transition-all ${inputMode === 'manual'
+                                ? 'text-accent-400 border-b-2 border-accent-400'
+                                : 'text-slate-400 hover:text-slate-300'
+                                }`}
+                        >
+                            <Edit3 className="w-4 h-4" />
+                            Enter Data Manually
+                        </button>
+                    </div>
+
+                    {/* File Upload Mode */}
+                    {inputMode === 'file' && (
+                        <FileUploader
+                            onFileSelect={handleFileSelect}
+                            isLoading={isLoading}
+                            error={error}
+                        />
+                    )}
+
+                    {/* Manual Input Mode */}
+                    {inputMode === 'manual' && (
+                        <ManualDataInput
+                            onDataSubmit={handleManualDataSubmit}
+                            isLoading={isLoading}
+                        />
+                    )}
                 </div>
-            ) : (
+            )}
+
+            {/* Data loaded - show info, mapping, preview */}
+            {data && (
                 <>
-                    {/* File info */}
+                    {/* File/Data info */}
                     <div className="glass-card p-4">
                         <div className="flex items-center gap-4">
                             <div className="p-3 bg-accent-500/10 rounded-xl">
@@ -111,35 +184,33 @@ export default function UploadPage({
                             <div className="flex-1">
                                 <p className="text-sm font-medium text-white">{data.filename}</p>
                                 <p className="text-xs text-slate-400">
-                                    {data.total_rows} rows × {data.total_columns} columns
+                                    {data.total_rows} data points × {data.total_columns} columns
                                 </p>
                             </div>
                             <button
-                                onClick={() => {
-                                    setData(null);
-                                    setMapping(null);
-                                    setError(null);
-                                }}
+                                onClick={handleReset}
                                 className="btn-ghost text-sm"
                             >
-                                Upload different file
+                                Use different data
                             </button>
                         </div>
                     </div>
 
-                    {/* Column Mapping */}
-                    <div className="glass-card p-6">
-                        <h3 className="text-lg font-semibold text-white mb-4">
-                            Column Mapping
-                        </h3>
-                        <ColumnMapper
-                            columns={data.columns}
-                            mapping={mapping!}
-                            onChange={handleMappingChange}
-                            detectedStrain={data.detected_strain_column}
-                            detectedStress={data.detected_stress_column}
-                        />
-                    </div>
+                    {/* Column Mapping - only show for file uploads with multiple columns */}
+                    {data.total_columns > 2 && (
+                        <div className="glass-card p-6">
+                            <h3 className="text-lg font-semibold text-white mb-4">
+                                Column Mapping
+                            </h3>
+                            <ColumnMapper
+                                columns={data.columns}
+                                mapping={mapping!}
+                                onChange={handleMappingChange}
+                                detectedStrain={data.detected_strain_column}
+                                detectedStress={data.detected_stress_column}
+                            />
+                        </div>
+                    )}
 
                     {/* Data Preview */}
                     <DataTablePreview

@@ -22,7 +22,17 @@ export interface UploadResponse {
 // Enums
 export type StrainUnit = 'mm/mm' | '%';
 export type StressUnit = 'MPa' | 'GPa' | 'Pa';
-export type InterpolationMethod = 'linear' | 'polynomial' | 'cubic_spline' | 'pchip';
+export type InterpolationMethod =
+    | 'linear'
+    | 'polynomial'
+    | 'cubic_spline'
+    | 'pchip'
+    | 'newton_forward'
+    | 'newton_backward'
+    | 'central_difference'
+    | 'gauss_forward'
+    | 'gauss_backward'
+    | 'everett';
 export type SplineBoundary = 'natural' | 'clamped' | 'not-a-knot';
 export type SmoothingMethod = 'none' | 'moving_average' | 'savitzky_golay';
 

@@ -51,6 +51,23 @@ export const uploadFile = async (file: File): Promise<UploadResponse> => {
     }
 };
 
+export const uploadManualData = async (
+    strain: number[],
+    stress: number[],
+    name: string = 'manual_input'
+): Promise<UploadResponse> => {
+    try {
+        const response = await api.post<UploadResponse>('/upload/manual', {
+            strain,
+            stress,
+            name,
+        });
+        return response.data;
+    } catch (error) {
+        throw handleError(error as AxiosError);
+    }
+};
+
 export const getDatasetPreview = async (
     datasetId: string,
     rows: number = 20
@@ -125,6 +142,59 @@ export const compareMethods = async (
             methods,
             resolution,
         });
+        return response.data;
+    } catch (error) {
+        throw handleError(error as AxiosError);
+    }
+};
+
+// Classical Interpolation API
+export interface DifferenceTableResponse {
+    dataset_id: string;
+    forward_table: (number | null)[][];
+    backward_table: (number | null)[][];
+    central_table: (number | null)[][];
+    spacing_h: number;
+    strain_values: number[];
+    stress_values: number[];
+    warnings: string[];
+}
+
+export interface ClassicalCompareResponse {
+    dataset_id: string;
+    strain_values: number[];
+    results: Record<string, number[] | null>;
+    original_strain: number[];
+    original_stress: number[];
+    metadata: Record<string, unknown>;
+    warnings: Record<string, string[]>;
+}
+
+export const getDifferenceTables = async (
+    datasetId: string,
+    numPoints: number = 11
+): Promise<DifferenceTableResponse> => {
+    try {
+        const response = await api.get<DifferenceTableResponse>(
+            `/interpolate/difference-table/${datasetId}`,
+            { params: { num_points: numPoints } }
+        );
+        return response.data;
+    } catch (error) {
+        throw handleError(error as AxiosError);
+    }
+};
+
+export const compareClassicalMethods = async (
+    datasetId: string,
+    resolution: number = 500,
+    numBasePoints: number = 11
+): Promise<ClassicalCompareResponse> => {
+    try {
+        const response = await api.get<ClassicalCompareResponse>(
+            `/interpolate/classical-compare/${datasetId}`,
+            { params: { resolution, num_base_points: numBasePoints } }
+        );
         return response.data;
     } catch (error) {
         throw handleError(error as AxiosError);

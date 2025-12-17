@@ -15,6 +15,7 @@ import {
 } from './types';
 
 // Pages
+import HomePage from './pages/HomePage';
 import UploadPage from './pages/UploadPage';
 import PreprocessPage from './pages/PreprocessPage';
 import InterpolationPage from './pages/InterpolationPage';
@@ -25,6 +26,9 @@ import Navbar from './components/Navbar';
 import StepIndicator from './components/StepIndicator';
 
 function App() {
+    // Home page state
+    const [showHomePage, setShowHomePage] = useState(true);
+
     // Navigation state
     const [currentStep, setCurrentStep] = useState<Step>('upload');
     const [completedSteps, setCompletedSteps] = useState<Set<Step>>(new Set());
@@ -60,7 +64,7 @@ function App() {
     const [linearRegion, setLinearRegion] = useState<LinearRegion>({
         strain_start: 0,
         strain_end: 0.01,
-        auto_detect: false,
+        auto_detect: true,
     });
     const [propertiesData, setPropertiesData] = useState<PropertiesResponse | null>(null);
 
@@ -89,11 +93,17 @@ function App() {
         (response: CleanResponse, options: CleaningOptions) => {
             setCleanResponse(response);
             setCleaningOptions(options);
-            // Update linear region based on data range
+            // Update linear region based on actual data range
             if (response.stats) {
+                const strainMin = response.stats.strain_min;
+                const strainMax = response.stats.strain_max;
+                const strainRange = strainMax - strainMin;
+                const defaultEnd = strainMin + strainRange * 0.3;
                 setLinearRegion((prev) => ({
                     ...prev,
-                    strain_end: Math.min(0.01, response.stats.strain_max * 0.1),
+                    strain_start: strainMin,
+                    strain_end: Math.max(defaultEnd, strainMin + 0.002),
+                    auto_detect: true,
                 }));
             }
             completeStep('preprocess');
@@ -194,6 +204,26 @@ function App() {
         }
     };
 
+    // Show home page first
+    if (showHomePage) {
+        return (
+            <>
+                <Toaster
+                    position="top-right"
+                    toastOptions={{
+                        duration: 4000,
+                        style: {
+                            background: '#1e293b',
+                            color: '#f8fafc',
+                            border: '1px solid #475569',
+                        },
+                    }}
+                />
+                <HomePage onEnter={() => setShowHomePage(false)} />
+            </>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-pattern">
             <Toaster
@@ -220,7 +250,7 @@ function App() {
                 }}
             />
 
-            <Navbar onReset={handleReset} />
+            <Navbar onReset={handleReset} onHome={() => setShowHomePage(true)} />
 
             <main className="container mx-auto px-4 py-8">
                 <StepIndicator
